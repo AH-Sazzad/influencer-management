@@ -1,0 +1,143 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum SubscriptionType {
+  FreeTrial  @map("Free Trial")
+  Monthly
+  Annual
+  Custom
+}
+
+enum ReminderType {
+  week3
+  week2
+  week1
+}
+
+enum AdminRole {
+  admin
+  superadmin
+}
+
+enum NotificationStatus {
+  success
+  failed
+}
+
+model Admin {
+  id        String    @id @default(uuid())
+  name      String
+  email     String    @unique
+  password  String
+  role      AdminRole @default(admin)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  influencers   Influencer[]
+  emailTemplates EmailTemplate[]
+
+  @@map("admins")
+}
+
+model EmailTemplate {
+  id           String        @id @default(uuid())
+  name         String        @unique
+  subject      String
+  body         String
+  isDefault    Boolean       @default(false)
+  reminderSlot ReminderType?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  createdById String?
+  createdBy   Admin?  @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  // Influencers that use this template as an override
+  week3Overrides Influencer[] @relation("Week3Template")
+  week2Overrides Influencer[] @relation("Week2Template")
+  week1Overrides Influencer[] @relation("Week1Template")
+
+  reminderLogs ReminderLog[]
+
+  @@map("email_templates")
+}
+
+model Influencer {
+  id                String           @id @default(uuid())
+  fullName          String
+  email             String
+  subscriptionType  SubscriptionType
+  nextPaymentDate   DateTime
+  scheduledForDate  DateTime
+  notes             String?
+  isActive          Boolean          @default(true)
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  createdById String?
+  createdBy   Admin?  @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  // Per-influencer template overrides
+  week3TemplateId String?
+  week3Template   EmailTemplate? @relation("Week3Template", fields: [week3TemplateId], references: [id], onDelete: SetNull)
+
+  week2TemplateId String?
+  week2Template   EmailTemplate? @relation("Week2Template", fields: [week2TemplateId], references: [id], onDelete: SetNull)
+
+  week1TemplateId String?
+  week1Template   EmailTemplate? @relation("Week1Template", fields: [week1TemplateId], references: [id], onDelete: SetNull)
+
+  reminderLogs      ReminderLog[]
+  notificationLogs  NotificationLog[]
+
+  @@map("influencers")
+}
+
+model ReminderLog {
+  id           String       @id @default(uuid())
+  reminderType ReminderType
+  sentAt       DateTime     @default(now())
+  sentForDate  DateTime
+
+  influencerId String
+  influencer   Influencer @relation(fields: [influencerId], references: [id], onDelete: Cascade)
+
+  templateId String?
+  template   EmailTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+
+  @@map("reminder_logs")
+}
+
+model NotificationLog {
+  id               String             @id @default(uuid())
+  influencerName   String
+  influencerEmail  String
+  reminderType     ReminderType
+  triggeredAt      DateTime           @default(now())
+  notifiedEmails   String[]
+  status           NotificationStatus @default(success)
+  error            String?
+  createdAt        DateTime           @default(now())
+
+  influencerId String
+  influencer   Influencer @relation(fields: [influencerId], references: [id], onDelete: Cascade)
+
+  @@map("notification_logs")
+}
+
+model Setting {
+  id          String   @id @default(uuid())
+  key         String   @unique
+  value       Json
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("settings")
+}
